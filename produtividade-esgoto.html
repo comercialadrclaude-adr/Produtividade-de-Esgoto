@@ -6,6 +6,7 @@
 <title>Produtividade Esgoto</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="pasta-do-painel.js?v=v39"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 :root{
@@ -132,11 +133,10 @@ ul.av{margin:0;padding-left:18px}ul.av li{margin:4px 0}
     <div class="tit">
       <div class="selo">ÁGUAS DO RIO • RELATÓRIO EXECUTIVO <span class="versao" id="selo">v25</span></div>
       <h1 id="titulo">Produtividade · Execução de Esgoto</h1>
-      <div class="status" id="status">Conecte a pasta com as planilhas.</div>
+      <div class="status" id="status">Lê a pasta conectada na Central de links.</div>
     </div>
     <div class="acoes">
-      <button id="btnConectar" class="btn-top">📁 Conectar pasta</button>
-      <button id="btnAtualizar" class="btn-top" disabled>↻ Atualizar</button>
+      <button id="btnAtualizar" class="btn-top" data-pasta-atualizar disabled>↻ Atualizar</button>
       <button id="btnMenu" class="btn-top">☰ Menu</button>
       <div class="menu" id="menu" hidden>
         <button data-m="csv-os">⬇ CSV · OS cruzadas com a base</button>
@@ -155,7 +155,6 @@ ul.av{margin:0;padding-left:18px}ul.av li{margin:4px 0}
     <button class="limpar" id="limpar">Limpar filtros</button>
   </div>
 </header>
-<input type="file" id="inputPasta" webkitdirectory directory multiple hidden>
 <nav class="abas" id="abas">
   <button data-a="prod" class="on">Produtividade</button>
   <button data-a="ruas">Logradouros</button>
@@ -172,7 +171,7 @@ ul.av{margin:0;padding-left:18px}ul.av li{margin:4px 0}
 <div class="toast" id="toast"></div>
 
 <script>
-const VERSAO_SITE = "v38-20261230";
+const VERSAO_SITE = "v39-20261230";
 const BASE = "b1";                       // aumente quando mudar o código de leitura (invalida o cache)
 const EXT = /\.(xlsx|xlsm|xls|csv|txt)$/i;
 document.getElementById("selo").textContent = VERSAO_SITE.split("-")[0];
@@ -251,25 +250,14 @@ async function arquivosDaPasta(handle, prefixo = "") {
   }
   return lista;
 }
-async function lePasta() {
-  if ((await pastaHandle.queryPermission({ mode: "read" })) !== "granted"
-      && (await pastaHandle.requestPermission({ mode: "read" })) !== "granted") return;
-  $("btnAtualizar").disabled = false;
-  analisa(await arquivosDaPasta(pastaHandle));
-}
-async function conecta() {
-  if ("showDirectoryPicker" in window) {
-    try { pastaHandle = await showDirectoryPicker({ id: "painel_esgoto", mode: "read" }); } catch (e) { return; }
-    dbPut("pasta", "atual", pastaHandle); lePasta();
-  } else $("inputPasta").click();
-}
-$("btnConectar").onclick = conecta;
-$("btnAtualizar").onclick = () => pastaHandle && lePasta();
-$("inputPasta").onchange = (e) => {
-  const arquivos = [...e.target.files].filter((f) => EXT.test(f.name) && !f.name.startsWith("~$"))
-    .map((f) => ({ nome: (f.webkitRelativePath || f.name).split("/").slice(1).join("/") || f.name, arquivo: f, tamanho: f.size, modificado: f.lastModified }));
-  analisa(arquivos); e.target.value = "";
-};
+// a pasta vem da Central de links (pasta-do-painel.js)
+const faixaPasta = PastaDoPainel.faixa(document.querySelector("main"));
+const pastaCentral = PastaDoPainel.liga({
+  painel: "esgoto", reserva: () => dbGet("pasta", "atual"), estado: faixaPasta.estado,
+  ler: async ({ pasta }) => { pastaHandle = pasta; $("btnAtualizar").disabled = false; await analisa(await arquivosDaPasta(pasta)); },
+});
+$("btnAtualizar").onclick = () => pastaCentral.carregar();
+faixaPasta.botao.onclick = () => pastaCentral.carregar();
 
 /* ================= worker / análise ================= */
 const worker = new Worker("analisador.worker.js?v=" + VERSAO_SITE);
@@ -334,6 +322,7 @@ function monta(ultima) {
   for (const r of os) { r.B = base.get(r.m) || null; r.mes = (r.d || "").slice(0, 7); if (r.m) { const l = porMat.get(r.m) || []; l.push(r); porMat.set(r.m, l); } }
   D = { os, tc, base, fat, porMat, arquivos: ultima.arquivos, quando: ultima.quando, dup };
   montaFiltros(); desenha();
+  PastaDoPainel.mostraData("esgoto", $("titulo"), ultima.arquivos.filter((a) => a.tipo && a.tipo !== "nao_usado").map((a) => ({ nome: a.arquivo, modificado: a.modificado })));
   $("status").textContent = `Última leitura: ${new Date(ultima.quando).toLocaleString("pt-BR")} · ${num(os.length)} OS de sondagem · ${num(base.size)} ligações na base`;
 }
 
@@ -391,7 +380,7 @@ $("menu").onclick = async (e) => {
   const m = e.target.dataset.m; if (!m) return; $("menu").hidden = true;
   if (m === "dados") document.querySelector('#abas [data-a="dados"]').click();
   if (m === "cache") { await dbLimpa("cache"); toast("Cache de leitura limpo. Clique em ↻ Atualizar."); }
-  if (!D) return toast("Conecte a pasta primeiro.", true);
+  if (!D) return toast("Carregue a pasta da Central de links primeiro.", true);
   if (m === "csv-os") csvOS();
   if (m === "csv-ruas") csvRuas();
 };
@@ -607,7 +596,7 @@ function conciliacao() {
 }
 
 /* ================= desenho ================= */
-function vazio() { return `<div class="card vazio"><b>Nenhum dado carregado</b>Clique em 📁 Conectar pasta e escolha a pasta com a planilha de OS executadas e a base de ligações.</div>`; }
+function vazio() { return `<div class="card vazio"><b>Nenhum dado carregado</b>O painel lê a pasta conectada na Central de links, com a planilha de OS executadas e a base de ligações.</div>`; }
 function desenha() {
   CLIQUES.clear(); nClique = 0; if (D) marcaRepetidas();
   if (D) { const ms = [...F.mes].sort(), ds = [...F.dia].sort();
@@ -893,13 +882,13 @@ function consultaMatricula(txt) {
     ${todas.length ? `<table><thead><tr><th>Nº da OS</th><th>Arquivo</th><th>Recurso</th><th>Grupo</th><th>Data</th><th>Status</th><th>Implantação</th><th>Resultado</th></tr></thead><tbody>${todas.map((r) => `<tr><td>${esc(r.id)}</td><td>${esc(r._arq)}</td><td>${esc(r.r)}</td><td>${GN[grupo(r.r)]}</td><td>${dataBR(r.d)}</td><td>${esc(r.s)}</td><td>${r.i || r.tc || r.te ? "Sim" : "Não"}</td><td style="white-space:normal">${motivo(r)}</td></tr>`).join("")}</tbody></table>` : "<p>Nenhuma OS de sondagem ou Till com esta matrícula nas planilhas lidas. Se ela existe na planilha, confira se o Código/Descrição contém SONDAGEM DE REDE DE ESGOTO.</p>"}`;
 }
 function ligaDados() {
-  const bm = $("btnMat"); if (bm) { const go = () => { $("resMat").innerHTML = D ? consultaMatricula($("qMat").value) : "<p>Conecte a pasta primeiro.</p>"; }; bm.onclick = go; $("qMat").onkeydown = (e) => e.key === "Enter" && go(); }
+  const bm = $("btnMat"); if (bm) { const go = () => { $("resMat").innerHTML = D ? consultaMatricula($("qMat").value) : "<p>Carregue a pasta da Central de links primeiro.</p>"; }; bm.onclick = go; $("qMat").onkeydown = (e) => e.key === "Enter" && go(); }
   ligaRegras();
   const cp = $("copiaImg"); if (cp) cp.onclick = copiaImagem;
   const q = $("qRec"); if (q) { const ap = () => { BUSCA_REC = q.value; const t = norm(q.value); document.querySelectorAll("#tRec tr[data-k]").forEach((tr) => tr.hidden = !tr.dataset.k.includes(t)); }; q.oninput = ap; ap(); }
   const t = $("tRec"); if (t) t.onchange = (e) => { const tr = e.target.closest("tr"); if (!tr) return; const k = tr.dataset.k; if (e.target.value) SEL[k] = e.target.value; else delete SEL[k]; salvaSel(); };
   document.querySelectorAll("[data-all]").forEach((b) => b.onclick = () => { document.querySelectorAll("#tRec tr[data-k]").forEach((tr) => { if (tr.hidden) return; const k = tr.dataset.k; if (b.dataset.all) SEL[k] = b.dataset.all; else delete SEL[k]; }); salvaSel(); desenha(); });
-  document.querySelectorAll("[data-m3]").forEach((b) => b.onclick = () => { if (!D) return toast("Conecte a pasta primeiro.", true); const m = b.dataset.m3; if (m === "csv-os") csvOS(); if (m === "csv-ruas") csvRuas(); if (m === "csv-rec") baixaCSV("painel_esgoto_recursos.csv", ["Recurso", "Grupo", "OS", "Executadas"], recursos().map((r) => [r.n, GN[grupo(r.n)], r.q, r.e])); });
+  document.querySelectorAll("[data-m3]").forEach((b) => b.onclick = () => { if (!D) return toast("Carregue a pasta da Central de links primeiro.", true); const m = b.dataset.m3; if (m === "csv-os") csvOS(); if (m === "csv-ruas") csvRuas(); if (m === "csv-rec") baixaCSV("painel_esgoto_recursos.csv", ["Recurso", "Grupo", "OS", "Executadas"], recursos().map((r) => [r.n, GN[grupo(r.n)], r.q, r.e])); });
 }
 function salvaSel() { try { localStorage.setItem("selRecursos", JSON.stringify(SEL)); } catch (e) {} toast("Grupos dos recursos salvos."); }
 async function copiaImagem() {
@@ -918,13 +907,7 @@ async function copiaImagem() {
   await regrasProntas;
   const ultima = await dbGet("cache", "__ultima__");
   if (ultima) monta(ultima);
-  if (!("showDirectoryPicker" in window)) return;
-  pastaHandle = await dbGet("pasta", "atual"); if (!pastaHandle) return;
-  $("btnAtualizar").disabled = false;
-  if ((await pastaHandle.queryPermission({ mode: "read" })) === "granted") return lePasta();
-  $("status").textContent += " · clique em qualquer lugar para ler a pasta de novo";
-  const umClique = () => { document.removeEventListener("pointerdown", umClique, true); lePasta(); };
-  document.addEventListener("pointerdown", umClique, true);
+  pastaCentral.iniciar();
 })();
 </script>
 </body>
