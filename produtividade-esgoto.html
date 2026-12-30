@@ -172,7 +172,7 @@ ul.av{margin:0;padding-left:18px}ul.av li{margin:4px 0}
 <div class="toast" id="toast"></div>
 
 <script>
-const VERSAO_SITE = "v37-20261223";
+const VERSAO_SITE = "v38-20261230";
 const BASE = "b1";                       // aumente quando mudar o código de leitura (invalida o cache)
 const EXT = /\.(xlsx|xlsm|xls|csv|txt)$/i;
 document.getElementById("selo").textContent = VERSAO_SITE.split("-")[0];
@@ -814,7 +814,7 @@ function abaDados() {
     <tr><td>Ligações na base</td><td class="n">${num(D.base.size)}</td></tr><tr><td>Ligações marcadas em "Engenharia execução"</td><td class="n">${num([...D.base.values()].filter((b) => b.eng).length)}</td></tr>
     ${Object.entries(CLS()).map(([k, l]) => `<tr><td>Base · ${esc(l)}</td><td class="n">${num([...D.base.values()].filter((b) => b.f === k).length)}</td></tr>`).join("")}
     <tr><td>Status encontrados</td><td>${[...new Set(D.os.map((r) => r.s))].map(esc).join(" · ")}</td></tr></tbody></table>` : "Sem dados."}</div></details>
-  <details id="detConsulta"><summary>Consultar matrícula</summary><div><div class="card-h"><input class="busca" id="qMat" placeholder="Digite a matrícula (ex.: 103487104)" style="min-width:260px"><button class="btn pri" id="btnMat">Consultar</button></div><div id="resMat"></div></div></details>
+  <details id="detConsulta"><summary>Consultar matrícula</summary><div><div class="card-h"><input class="busca" id="qMat" placeholder="Digite a matrícula (ex.: 100000001)" style="min-width:260px"><button class="btn pri" id="btnMat">Consultar</button></div><div id="resMat"></div></div></details>
   <details><summary>Bases carregadas (${arqs.length})</summary><div><table><thead><tr><th>Arquivo</th><th>Uso</th><th class="n">Linhas</th><th class="n">Usadas</th><th>Modificado</th><th>Motivo / observação</th></tr></thead><tbody>${arqs.map((a) => `<tr><td>${esc(a.arquivo)}</td><td>${a.tipo === "os" ? '<span class="tag ok">OS executadas</span>' : a.tipo === "base" ? '<span class="tag ok">Base de ligações</span>' : a.tipo === "fat" ? '<span class="tag ok">Faturamento</span>' : '<span class="tag at">não usado</span>'}</td><td class="n">${num(a.linhas)}</td><td class="n">${num(a.registros?.length)}</td><td>${a.modificado ? new Date(a.modificado).toLocaleDateString("pt-BR") : ""}</td><td>${esc(a.motivo || [a.info?.til_compartilhado ? `${num(a.info.til_compartilhado)} OS de Till compartilhado` : "", a.info?.til_existente ? `${num(a.info.til_existente)} OS de Til existente` : "", a.info?.fora_da_rubrica ? `${num(a.info.fora_da_rubrica)} linhas de outras rubricas ignoradas` : "", a.info?.fora_do_codigo ? `${num(a.info.fora_do_codigo)} linhas de outros códigos ignoradas` : ""].filter(Boolean).join(" · "))}</td></tr>`).join("") || '<tr><td colspan="6">Nenhum arquivo.</td></tr>'}</tbody></table></div></details>
   <details ${nc.length ? "open" : ""}><summary>Recursos · Engenharia × Serviços (${recs.length})</summary><div>
     <div class="card-h"><input class="busca" id="qRec" placeholder="Buscar recurso…" value="${esc(BUSCA_REC)}"><div class="dir"><button class="btn" data-all="eng">Filtrados → Engenharia</button><button class="btn" data-all="srv">Filtrados → Serviços</button><button class="btn" data-all="">Filtrados → sem grupo</button></div></div>
