@@ -1,4 +1,5 @@
 """Lê uma planilha, reconhece se é OS executada ou base de ligações e devolve registros enxutos."""
+import functools
 import json
 import os
 import re
@@ -6,11 +7,14 @@ import unicodedata
 
 import pandas as pd
 
+from . import excel_rapido
+
 _AQUI = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(_AQUI, "regras.json"), encoding="utf-8") as _f:
     REGRAS = json.load(_f)
 
 
+@functools.lru_cache(maxsize=100000)          # os mesmos nomes, códigos e situações se repetem em milhares de linhas
 def norm(v):
     s = "" if v is None else str(v)
     s = unicodedata.normalize("NFD", s)
@@ -55,7 +59,10 @@ def _brutas(caminho):
     if ext in ("csv", "txt"):
         return [("csv", _le_csv(caminho))]
     motor = "xlrd" if ext == "xls" else "openpyxl"
-    abas = pd.read_excel(caminho, sheet_name=None, header=None, dtype=str, engine=motor)
+    abas = excel_rapido.le(caminho, sheet_name=None, header=None, dtype=str)
+    excel_rapido.solta()
+    if abas is None:
+        abas = pd.read_excel(caminho, sheet_name=None, header=None, dtype=str, engine=motor)
     return list(abas.items())
 
 
@@ -84,6 +91,14 @@ def _monta(df, i):
     return out.fillna("")
 
 
+def _linhas(df, C):
+    """Cada linha como {coluna: valor}, só com as colunas usadas (bem mais rápido que df.iterrows())."""
+    cols = [c for c in dict.fromkeys(C.values()) if c is not None]
+    if not cols:
+        return ({} for _ in range(len(df)))
+    return (dict(zip(cols, valores)) for valores in zip(*(df[c].tolist() for c in cols)))
+
+
 def _col(df, nome):
     alvo = norm(nome)
     for c in df.columns:
@@ -92,6 +107,7 @@ def _col(df, nome):
     return None
 
 
+@functools.lru_cache(maxsize=100000)
 def _data_iso(v):
     if v is None or str(v).strip() == "":
         return ""
@@ -118,7 +134,7 @@ def _os(df, cat=""):
     impl = norm(R["implantacao"])
     kw_tc = [norm(x) for x in R.get("til_compartilhado_codigo_contem", ["COMPARTILHADO"])]
     regs, fora, n_tc, n_te = [], 0, 0, 0
-    for _, row in df.iterrows():
+    for row in _linhas(df, C):
         cod = norm(g(row, "codigo"))
         te = cat == "te"
         tc = not te and (cat == "tc" or any(k in cod for k in kw_tc))
@@ -147,7 +163,7 @@ def _base(df):
     pad = norm(R["faturamento_padronizacao_contem"])
     nao = {norm(x) for x in R["engenharia_valores_nao"]}
     regs = []
-    for _, row in df.iterrows():
+    for row in _linhas(df, C):
         m = chave_mat(g(row, "matricula"))
         if not m:
             continue
@@ -183,7 +199,7 @@ def _fat(df):
     alvos = R.get("rubrica_contem", "")
     alvos = [so_letras(a) for a in (alvos if isinstance(alvos, list) else [alvos]) if so_letras(a)]
     regs, fora = [], 0
-    for _, row in df.iterrows():
+    for row in _linhas(df, C):
         m = chave_mat(g(row, "matricula"))
         if not m:
             continue

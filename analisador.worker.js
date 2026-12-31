@@ -1,8 +1,8 @@
 /* Web Worker: lê as planilhas com Python (Pyodide) e devolve JSON para a página. */
-const VERSAO = "v38-20261230";
+const VERSAO = "v40-20261231";
 const PYODIDE_VERSAO = "0.29.5";
 const PYODIDE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSAO}/full/`;
-const ARQUIVOS_PY = ["pacote/__init__.py", "pacote/leitura.py", "pacote/regras.json"];
+const ARQUIVOS_PY = ["pacote/__init__.py", "pacote/excel_rapido.py", "pacote/leitura.py", "pacote/regras.json"];
 importScripts(PYODIDE_URL + "pyodide.js");
 
 let pronto = null;
@@ -10,6 +10,7 @@ async function prepara() {
   const py = await loadPyodide({ indexURL: PYODIDE_URL });
   self.postMessage({ tipo: "status", texto: "Carregando pandas…" });
   await py.loadPackage(["pandas", "micropip", "xlrd"]);
+  try { await py.loadPackage("python-calamine"); } catch (e) { /* leitor rápido de .xlsx: sem ele, a leitura segue pelo openpyxl */ }
   await py.pyimport("micropip").install("openpyxl");
   for (const caminho of ARQUIVOS_PY) {
     const resp = await fetch(caminho + "?v=" + VERSAO);
