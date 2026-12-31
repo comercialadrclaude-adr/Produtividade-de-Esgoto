@@ -19,3 +19,7 @@ O painel não tem botão de conectar pasta. A pasta é conectada uma vez, na [Ce
 - **Permissão:** com "Permitir em todas as visitas" a pasta abre sozinha. Sem isso, aparece o botão "Carregar a pasta", e o primeiro clique em qualquer lugar também carrega.
 - **Data embaixo do nome:** a data de modificação do arquivo mais recente entre os carregados.
 - **Código:** `pasta-do-painel.js`, igual em todos os repositórios de painéis. Ao mudar, copie para os outros.
+
+## Leitura rápida dos arquivos .xlsx
+
+`pacote/excel_rapido.py` (o mesmo arquivo nos painéis de Prévia, Corte e Produtividade de Esgoto) lê o .xlsx pelo `python-calamine`, que vem no próprio Pyodide, e acha o cabeçalho lendo só as primeiras linhas. O resultado é o mesmo do openpyxl; quando o arquivo tem algo que os dois tratam diferente, é grande demais para a memória ou o calamine não carrega, a leitura segue pelo openpyxl.
